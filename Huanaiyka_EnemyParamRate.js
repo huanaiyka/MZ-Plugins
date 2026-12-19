@@ -9,33 +9,31 @@
  * ============================================================================
  * 1. 敌人备注标签设置能力值倍率。
  * 2. 插件参数中配置"变体列表"，按几率遇到高倍率敌人，
- *    且每个变体可以有自己的单独称呼。
+ *    且每个变体可以有自己的单独称呼、名字颜色、第0回合强制技能与倍率。
  *
  * ============================================================================
  * 变体列表参数格式
  * ============================================================================
  * 在「变体列表」中添加条目，每条包含：
- *   enemyId     : 敌人ID
- *   chance      : 触发几率(%)，0~100；同敌人多条按顺序独立掷骰，先中先得
- *   nameMode    : prefix（前缀「显示名·原名」，以 = 开头则转为替换） / replace（完全替换）
- *   displayName : 变体称呼；前缀模式填「精英」→「精英·原名」，填「=精英」→「精英」，留空不改名
- *   rateTags    : 附加倍率标签（与敌人备注语法相同，可写多个），如：
- *                 <EnemyHPRate: 2.0><EnemyAtkRate: 1.5> 或 <EnemyHPRate: v[10]/100>
- *
- * 同一敌人可配置多条变体，例如：
- *   条目1：enemyId=1, chance=30, displayName=精英, rateTags=<EnemyHPRate: 2.0>
- *   条目2：enemyId=1, chance=10, displayName=首领, rateTags=<EnemyRate: 3.0>
- * 则先判定 30% 的「精英」，未命中再判定 10% 的「首领」。
- *
- * 注意：变体倍率是在「备注标签算出的原始倍率」基础上再乘算，
- *       即最终倍率 = 备注倍率 × 变体倍率。
+ *   enemyId         : 敌人ID
+ *   chance          : 触发几率(%)，0~100；同敌人多条按顺序独立掷骰，先中先得
+ *   nameMode        : prefix（前缀「显示名·原名」） / replace（完全替换）
+ *   displayName     : 变体称呼；前缀模式填「精英」→「精英·原名」，留空不改名
+ *   nameColor       : 名字颜色。支持 #RRGGBB / #RGB / CSS颜色名，或 MZ 色板数字；留空默认
+ *   zeroTurnSkillId : 第0回合（入战后、第1回合前）强制使用的技能ID（0 表示不强制）
+ *   rateTags        : 附加倍率标签（与敌人备注语法相同，可写多个）
  *
  * ============================================================================
- * 显示名称规则
+ * 常用颜色参考（MZ 色板编号 / 十六进制）
  * ============================================================================
- *   "精英"     → 显示为 "精英·史莱姆"（前缀式，多只同种敌人时保留字母后缀如 "精英·史莱姆 A"）
- *   "=精英"    → 显示为 "精英"（完全替换，多只同种敌人时保留字母后缀如 "精英 A"）
- *   留空       → 不改变名称
+ *   普通 / 默认    : 留空 或 #F8FAFC
+ *   精英 / 稀有    : 4      或 #3B82F6（蓝）
+ *   史诗 / 变异    : 14     或 #22C55E（绿）
+ *   头目 / 危险    : 2      或 #F59E0B（橙）
+ *   噩梦 / 首领    : 27     或 #A855F7（紫）
+ *   狂暴 / 致命    : 10     或 #EF4444（红）
+ *   远古 / 神话    : 17     或 #06B6D4（青）
+ *   暗影 / 诅咒    : 8      或 #94A3B8（灰）
  *
  * ============================================================================
  * 备注标签
@@ -48,15 +46,21 @@
  *   <EnemyAtkRate: x> / <EnemyDefRate: x>
  *   <EnemyMatRate: x> / <EnemyMdfRate: x>
  *   <EnemyAgiRate: x> / <EnemyLukRate: x>
+ *   <ZeroTurnSkill: id>      敌人基础第0回合强制技能ID（变体未配置时生效）
  *
- * 倍率表达式支持：数字、v[变量ID]、v[变量ID]%、1+v[变量ID]/除数 等。
- *
+* ============================================================================
+ * 更新日志
  * ============================================================================
- * 覆盖优先级
- * ============================================================================
- *  全局标签 < 四属性标签 < 两属性标签 < 单属性标签
- *  变体倍率在"原始倍率"基础上再乘算。
+ * v1.3.0 (2026-12-19)
+ *   - 战斗左上角的行动提示现在也会显示怪物变体的专属颜色（可按需开启或关闭）。
  *
+ * v1.2.0
+ *   - 新增怪物名字颜色区分（例如精英怪为蓝色），在选怪列表等战斗界面中更容易一眼辨认强敌。
+ *   - 新增“开场先手技能”机制：部分变体怪物会在进入战斗后、第1回合开始前直接释放专属技能。
+ *
+ * v1.1.0
+ *   - 新增怪物名字颜色区分，如精英变体怪会显示为「精英·原名」或「精英」。
+ *  
  * @param showVariantNameBeforeBattle
  * @text 战斗前显示变体名称
  * @desc 是否在战斗开始提示（如“XX 出现了！”）中显示变体名称。关闭则战前显示原名，入战后显示变体名。
@@ -65,9 +69,31 @@
  * @off 不显示
  * @default true
  *
+ * @param enableNameColorInBattle
+ * @text 战斗中启用名字颜色
+ * @desc 是否在敌人选择窗口等战斗界面中按配置绘制怪物名字颜色。
+ * @type boolean
+ * @on 启用
+ * @off 关闭
+ * @default true
+ *
+ * @param showColorInBattleLog
+ * @text 左上战斗信息显示颜色
+ * @desc 是否在左上角战斗信息窗口（Window_BattleLog）中为变体怪物名称显示颜色。
+ * @type boolean
+ * @on 显示
+ * @off 不显示
+ * @default true
+ *
+ * @param defaultEnemyNameColor
+ * @text 默认怪物名字颜色
+ * @desc 未触发变体或变体未填颜色时的默认颜色。支持 #RRGGBB 或 MZ 色板编号（留空为系统默认）。
+ * @type string
+ * @default
+ *
  * @param variantList
  * @text 变体列表
- * @desc 每个条目对应一个敌人变体，按几率触发，可单独设置名称与倍率。
+ * @desc 每个条目对应一个敌人变体，按几率触发，可单独设置名称、颜色、第0回合技能与倍率。
  * @type struct<Variant>[]
  * @default []
  */
@@ -90,7 +116,7 @@
  *
  * @param nameMode
  * @text 名称模式
- * @desc 前缀=精英·原名；完全替换=完全改名（displayName 以 = 开头时自动按完全替换处理）
+ * @desc 前缀=精英·原名；完全替换=完全改名。严格按此选项生效。
  * @type select
  * @option 前缀
  * @value prefix
@@ -100,9 +126,21 @@
  *
  * @param displayName
  * @text 显示名称
- * @desc 变体的称呼。前缀模式填"精英"→显示"精英·原名"；以"="开头如"=精英"→显示"精英"。
+ * @desc 变体的称呼。前缀模式填"精英"→显示"精英·原名"；留空不改名。
  * @type string
  * @default 精英
+ *
+ * @param nameColor
+ * @text 名字颜色
+ * @desc 填 #RRGGBB（如 #3B82F6 蓝、#A855F7 紫）或 MZ 色板编号（详见帮助）；留空使用默认色。
+ * @type string
+ * @default #3B82F6
+ *
+ * @param zeroTurnSkillId
+ * @text 第0回合强制技能
+ * @desc 入战后、第1回合前强制施放的技能ID（0 表示不强制）。
+ * @type skill
+ * @default 0
  *
  * @param rateTags
  * @text 倍率标签
@@ -118,19 +156,21 @@
     const params = PluginManager.parameters(pluginName);
 
     const SHOW_VARIANT_NAME_BEFORE_BATTLE = (params['showVariantNameBeforeBattle'] ?? 'true') === 'true';
+    const ENABLE_NAME_COLOR_IN_BATTLE = (params['enableNameColorInBattle'] ?? 'true') === 'true';
+    const SHOW_COLOR_IN_BATTLE_LOG = (params['showColorInBattleLog'] ?? 'true') === 'true';
+    const DEFAULT_ENEMY_NAME_COLOR = String(params['defaultEnemyNameColor'] ?? '').trim();
 
     const PARAM_TAGS = [
         'EnemyHPRate', 'EnemyMPRate', 'EnemyAtkRate', 'EnemyDefRate',
         'EnemyMatRate', 'EnemyMdfRate', 'EnemyAgiRate', 'EnemyLukRate'
     ];
 
-    // 调用深度计数，防止 name / originalName 互相调用导致重复叠加
     let _formattingDepth = 0;
-    // 标记当前是否处于战斗开始前（如“XX 出现了！”提示阶段）
     let _isPreBattlePhase = false;
+    let _logCurrentEnemies = [];
 
     // ============================================================
-    // 一、解析倍率表达式
+    // 一、解析倍率表达式与颜色
     // ============================================================
     function parseRateValue(rawStr) {
         if (!rawStr || typeof rawStr !== 'string' || rawStr.trim() === '') return null;
@@ -160,8 +200,24 @@
         }
     }
 
+    function resolveColorSpec(colorSpec, windowBase) {
+        const raw = String(colorSpec || '').trim();
+        if (!raw) return null;
+        if (/^\d+$/.test(raw)) {
+            const colorId = parseInt(raw, 10);
+            if (windowBase && typeof windowBase.textColor === 'function') {
+                return windowBase.textColor(colorId);
+            }
+            if (typeof ColorManager !== 'undefined' && typeof ColorManager.textColor === 'function') {
+                return ColorManager.textColor(colorId);
+            }
+            return null;
+        }
+        return raw;
+    }
+
     // ============================================================
-    // 二、从标签文本提取 8 项倍率数组
+    // 二、从标签文本提取 8 项倍率数组与备注技能
     // ============================================================
     function extractRatesFromText(text) {
         const rates = [1, 1, 1, 1, 1, 1, 1, 1];
@@ -204,23 +260,28 @@
         return extractRatesFromText(dataEnemy.note || '');
     }
 
+    function getNoteSkillId(dataEnemy, tagName) {
+        if (!dataEnemy || !dataEnemy.note) return 0;
+        const regex = new RegExp(`<${tagName}:\\s*(\\d+)>`, 'i');
+        const match = String(dataEnemy.note).match(regex);
+        if (!match) return 0;
+        const skillId = parseInt(match[1], 10);
+        return skillId > 0 ? skillId : 0;
+    }
+
     // ============================================================
-    // 三、解析显示名称与模式（支持 "=精英" → "精英"）
+    // 三、解析显示名称与模式（严格按 nameMode 生效）
     // ============================================================
     function parseDisplayNameConfig(rawName, rawMode) {
-        const trimmed = String(rawName || '').trim();
-        if (!trimmed) {
-            return { nameMode: rawMode === 'replace' ? 'replace' : 'prefix', displayName: '' };
-        }
-        if (trimmed.startsWith('=')) {
-            return {
-                nameMode: 'replace',
-                displayName: trimmed.slice(1).trim()
-            };
+        const modeRaw = String(rawMode ?? '').trim().toLowerCase();
+        const mode = (modeRaw === 'replace' || modeRaw === '完全替换') ? 'replace' : 'prefix';
+        let displayName = String(rawName ?? '').trim();
+        if (displayName.startsWith('=')) {
+            displayName = displayName.slice(1).trim();
         }
         return {
-            nameMode: rawMode === 'replace' ? 'replace' : 'prefix',
-            displayName: trimmed
+            nameMode: mode,
+            displayName
         };
     }
 
@@ -258,12 +319,15 @@
 
             const rawTagText = String(rateStr || '');
             const nameCfg = parseDisplayNameConfig(item.displayName, item.nameMode);
+            const zeroTurnSkillId = Math.max(0, Number(item.zeroTurnSkillId) || 0);
 
             list.push({
                 enemyId,
                 chance: Math.min(100, chance),
                 nameMode: nameCfg.nameMode,
                 displayName: nameCfg.displayName,
+                nameColor: String(item.nameColor ?? '').trim(),
+                zeroTurnSkillId,
                 rates: extractRatesFromText(rawTagText)
             });
         }
@@ -289,7 +353,7 @@
     }
 
     // ============================================================
-    // 五、变体缓存（同一实例稳定）
+    // 五、变体缓存
     // ============================================================
     const _enemyVariantCache = new WeakMap();
 
@@ -309,7 +373,6 @@
 
     const _Game_Enemy_setup = Game_Enemy.prototype.setup;
     Game_Enemy.prototype.setup = function(enemyId, x, y) {
-        // 必须在 recoverAll() 之前写入变体缓存，否则初始 HP 会按未乘算变体倍率的 mhp 补满
         _enemyVariantCache.set(this, rollVariant(enemyId));
         _Game_Enemy_setup.call(this, enemyId, x, y);
     };
@@ -326,6 +389,21 @@
         return _enemyVariantCache.get(enemy);
     }
 
+    Game_Enemy.prototype.variantData = function() {
+        return _enemyVariantCache.get(this) ?? null;
+    };
+
+    Game_Enemy.prototype.nameColorSpec = function() {
+        const variant = this.variantData();
+        if (variant && variant.nameColor) return variant.nameColor;
+        if (DEFAULT_ENEMY_NAME_COLOR) return DEFAULT_ENEMY_NAME_COLOR;
+        return '';
+    };
+
+    Game_Enemy.prototype.nameColor = function(windowBase = null) {
+        return resolveColorSpec(this.nameColorSpec(), windowBase);
+    };
+
     // ============================================================
     // 名称格式化（防重复前缀/防重入，保留字母后缀）
     // ============================================================
@@ -340,7 +418,6 @@
             if (baseName === display || baseName === display + suffix) {
                 return baseName;
             }
-            // 若 baseName 末尾已有字母后缀（兼容自定义字母逻辑），则保留
             const tailMatch = baseName.match(/(?: [A-Z])$/);
             if (tailMatch) {
                 return display + tailMatch[0];
@@ -381,7 +458,7 @@
     };
 
     // ============================================================
-    // 七、覆写 originalName 与 name：确保完全替换与前缀模式均生效
+    // 七、覆写 originalName 与 name
     // ============================================================
     if (Game_Enemy.prototype.originalName) {
         const _Game_Enemy_originalName = Game_Enemy.prototype.originalName;
@@ -411,13 +488,204 @@
             const variant = getVariantFor(this);
             return applyVariantName(rawName, variant, this);
         } finally {
-            _formattingDepth--;
+            _formattingDepth = Math.max(0, _formattingDepth - 1);
         }
     };
 
     // ============================================================
-    // 八、覆写 Game_Troop.prototype.enemyNames 与 BattleManager 战前提示
+    // 八、第0回合强制战斗行动技能（MZ _actionBattlers 驱动）
     // ============================================================
+    function getZeroTurnSkillId(enemy) {
+        const variant = enemy.variantData();
+        if (variant && variant.zeroTurnSkillId > 0) {
+            return variant.zeroTurnSkillId;
+        }
+        return getNoteSkillId(enemy.enemy(), 'ZeroTurnSkill');
+    }
+
+    let _zeroTurnRunning = false;
+    let _zeroTurnTriggeredOnce = false;
+
+    function prepareZeroTurnActions() {
+        const battlers = [];
+        if (!$gameTroop) return battlers;
+
+        for (const enemy of $gameTroop.members()) {
+            if (!enemy || !enemy.isAlive() || !enemy.canMove()) continue;
+            const skillId = getZeroTurnSkillId(enemy);
+            if (!skillId || !$dataSkills[skillId]) continue;
+
+            const action = new Game_Action(enemy, true);
+            action.setSkill(skillId);
+            if (!action.isValid()) continue;
+
+            action.decideRandomTarget();
+            enemy._actions = [action];
+            battlers.push(enemy);
+        }
+        return battlers;
+    }
+
+    const _BattleManager_setup = BattleManager.setup;
+    BattleManager.setup = function(troopId, canEscape, canLose) {
+        _zeroTurnRunning = false;
+        _zeroTurnTriggeredOnce = false;
+        _BattleManager_setup.call(this, troopId, canEscape, canLose);
+    };
+
+    const _BattleManager_startInput = BattleManager.startInput;
+    BattleManager.startInput = function() {
+        if (!_zeroTurnTriggeredOnce && $gameTroop && $gameTroop.turnCount() === 0) {
+            _zeroTurnTriggeredOnce = true;
+            const zeroBattlers = prepareZeroTurnActions();
+            if (zeroBattlers.length > 0) {
+                _zeroTurnRunning = true;
+                this._actionBattlers = zeroBattlers;
+                this._subject = null;
+                this._phase = 'turn';
+                return;
+            }
+        }
+        _BattleManager_startInput.call(this);
+    };
+
+    const _BattleManager_updateTurnEnd = BattleManager.updateTurnEnd;
+    BattleManager.updateTurnEnd = function() {
+        if (_zeroTurnRunning) {
+            _zeroTurnRunning = false;
+            this._actionBattlers = [];
+            this._subject = null;
+            if ($gameTroop) {
+                $gameTroop._turnCount = 0;
+            }
+            this.startInput();
+            return;
+        }
+        _BattleManager_updateTurnEnd.call(this);
+    };
+
+    // ============================================================
+    // 九、战斗窗口颜色绘制、左上战斗日志染色 & 战前提示
+    // ============================================================
+    const _Window_BattleEnemy_drawItem = Window_BattleEnemy.prototype.drawItem;
+    Window_BattleEnemy.prototype.drawItem = function(index) {
+        const enemy = this._enemies[index];
+        const color = ENABLE_NAME_COLOR_IN_BATTLE && enemy
+            ? enemy.nameColor(this)
+            : null;
+
+        if (color) {
+            this.changeTextColor(color);
+        } else {
+            this.resetTextColor();
+        }
+        const rect = this.itemRectWithPadding(index);
+        const name = enemy ? enemy.name() : '';
+        this.drawText(name, rect.x, rect.y, rect.width);
+        this.resetTextColor();
+    };
+
+    if (typeof Window_EnemyVisualSelect !== 'undefined' && Window_EnemyVisualSelect.prototype.drawItem) {
+        const _Window_EnemyVisualSelect_drawItem = Window_EnemyVisualSelect.prototype.drawItem;
+        Window_EnemyVisualSelect.prototype.drawItem = function(index) {
+            const enemy = this._enemies ? this._enemies[index] : null;
+            const color = ENABLE_NAME_COLOR_IN_BATTLE && enemy
+                ? enemy.nameColor(this)
+                : null;
+            if (color) {
+                this.changeTextColor(color);
+            }
+            _Window_EnemyVisualSelect_drawItem.call(this, index);
+            if (color) {
+                this.resetTextColor();
+            }
+        };
+    }
+
+    const _Window_BattleLog_displayAction = Window_BattleLog.prototype.displayAction;
+    Window_BattleLog.prototype.displayAction = function(subject, item) {
+        _logCurrentEnemies = (subject && subject.isEnemy && subject.isEnemy()) ? [subject] : [];
+        _Window_BattleLog_displayAction.call(this, subject, item);
+    };
+
+    const _Window_BattleLog_displayDamage = Window_BattleLog.prototype.displayDamage;
+    Window_BattleLog.prototype.displayDamage = function(target) {
+        _logCurrentEnemies = (target && target.isEnemy && target.isEnemy()) ? [target] : [];
+        _Window_BattleLog_displayDamage.call(this, target);
+    };
+
+    const _Window_BattleLog_displayAffectedStatus = Window_BattleLog.prototype.displayAffectedStatus;
+    Window_BattleLog.prototype.displayAffectedStatus = function(target, state) {
+        _logCurrentEnemies = (target && target.isEnemy && target.isEnemy()) ? [target] : [];
+        _Window_BattleLog_displayAffectedStatus.call(this, target, state);
+    };
+
+    const _Window_BattleLog_drawLineText = Window_BattleLog.prototype.drawLineText;
+    Window_BattleLog.prototype.drawLineText = function(index) {
+        if (!SHOW_COLOR_IN_BATTLE_LOG || !$gameTroop) {
+            _Window_BattleLog_drawLineText.call(this, index);
+            return;
+        }
+
+        const rect = this.lineRect(index);
+        this.contents.clearRect(rect.x, rect.y, rect.width, rect.height);
+
+        const candidates = [];
+        for (const e of _logCurrentEnemies) {
+            if (e && e.isEnemy && e.isEnemy() && !candidates.includes(e)) {
+                candidates.push(e);
+            }
+        }
+        for (const e of $gameTroop.members()) {
+            if (e && !candidates.includes(e)) {
+                candidates.push(e);
+            }
+        }
+
+        const text = this._lines[index] || '';
+        const rules = [];
+        for (const enemy of candidates) {
+            const color = enemy.nameColor(this);
+            const name = enemy.name();
+            if (!color || !name) continue;
+            if (!rules.some(r => r.name === name)) {
+                rules.push({ name, color });
+            }
+        }
+        rules.sort((a, b) => b.name.length - a.name.length);
+
+        const defaultColor = typeof ColorManager !== 'undefined' && typeof ColorManager.normalColor === 'function'
+            ? ColorManager.normalColor()
+            : '#ffffff';
+
+        const segments = [{ text, color: defaultColor }];
+        for (const rule of rules) {
+            const next = [];
+            for (const seg of segments) {
+                if (seg.color !== defaultColor || !seg.text.includes(rule.name)) {
+                    next.push(seg);
+                    continue;
+                }
+                const parts = seg.text.split(rule.name);
+                for (let i = 0; i < parts.length; i++) {
+                    if (parts[i]) next.push({ text: parts[i], color: defaultColor });
+                    if (i < parts.length - 1) next.push({ text: rule.name, color: rule.color });
+                }
+            }
+            segments.length = 0;
+            segments.push(...next);
+        }
+
+        let x = rect.x;
+        for (const seg of segments) {
+            this.changeTextColor(seg.color);
+            const w = this.textWidth(seg.text);
+            this.drawText(seg.text, x, rect.y, w + 4, 'left');
+            x += w;
+        }
+        this.resetTextColor();
+    };
+
     const _Game_Troop_enemyNames = Game_Troop.prototype.enemyNames;
     Game_Troop.prototype.enemyNames = function() {
         for (const member of this.members()) {
@@ -437,5 +705,4 @@
             _isPreBattlePhase = false;
         }
     };
-
 })();

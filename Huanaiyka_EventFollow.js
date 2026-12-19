@@ -3,9 +3,9 @@
 //=============================================================================
 /*:
  * @target MZ
+ * @url https://github.com/huanaiyka/MZ-Plugins
  * @plugindesc NPC更自然地跟随玩家
  * @author 幻爱
- * @url https://github.com/huanaiyka/MZ-Plugins
  * @help
  * ============================================================================
  * 简介
