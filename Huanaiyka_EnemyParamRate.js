@@ -9,19 +9,23 @@
  * ============================================================================
  * 1. 敌人备注标签设置能力值倍率。
  * 2. 插件参数中配置"变体列表"，按几率遇到高倍率敌人，
- *    且每个变体可以有自己的单独称呼、名字颜色、第0回合强制技能与倍率。
+ *    且每个变体可以有自己的单独称呼、名字颜色、第0回合强制技能、
+ *    攻击附加异常状态与倍率。
  *
  * ============================================================================
  * 变体列表参数格式
  * ============================================================================
  * 在「变体列表」中添加条目，每条包含：
- *   enemyId         : 敌人ID
- *   chance          : 触发几率(%)，0~100；同敌人多条按顺序独立掷骰，先中先得
- *   nameMode        : prefix（前缀「显示名·原名」） / replace（完全替换）
- *   displayName     : 变体称呼；前缀模式填「精英」→「精英·原名」，留空不改名
- *   nameColor       : 名字颜色。支持 #RRGGBB / #RGB / CSS颜色名，或 MZ 色板数字；留空默认
- *   zeroTurnSkillId : 第0回合（入战后、第1回合前）强制使用的技能ID（0 表示不强制）
- *   rateTags        : 附加倍率标签（与敌人备注语法相同，可写多个）
+ *   enemyId           : 敌人ID
+ *   chance            : 触发几率(%)，0~100；同敌人多条按顺序独立掷骰，先中先得
+ *   nameMode          : prefix（前缀「显示名·原名」） / replace（完全替换）
+ *   displayName       : 变体称呼；前缀模式填「精英」→「精英·原名」，留空不改名
+ *   nameColor         : 名字颜色。支持 #RRGGBB / #RGB / CSS颜色名，或 MZ 色板数字；留空默认
+ *   zeroTurnSkillId   : 第0回合（入战后、第1回合前）强制使用的技能ID（0 表示不强制）
+ *   attackStateId     : 变体敌人每次攻击命中后尝试附加的状态ID（0 表示不附加）
+ *   attackStateChance : 附加状态几率(%)，0~100
+ *   attackStateIgnoreResist : 是否无视目标状态抗性/免疫（开启则强制尝试挂上）
+ *   rateTags          : 附加倍率标签（与敌人备注语法相同，可写多个）
  *
  * ============================================================================
  * 常用颜色参考（MZ 色板编号 / 十六进制）
@@ -48,10 +52,13 @@
  *   <EnemyAgiRate: x> / <EnemyLukRate: x>
  *   <ZeroTurnSkill: id>      敌人基础第0回合强制技能ID（变体未配置时生效）
  *
-* ============================================================================
+ * ============================================================================
  * 更新日志
  * ============================================================================
- * v1.3.0 (2026-12-19)
+ * v1.4.0(2026-12-19)
+ *   - 新增变体敌人每次攻击概率附加异常状态（支持抗性判断与无视抗性开关）。
+ *
+ * v1.3.0 
  *   - 战斗左上角的行动提示现在也会显示怪物变体的专属颜色（可按需开启或关闭）。
  *
  * v1.2.0
@@ -60,7 +67,7 @@
  *
  * v1.1.0
  *   - 新增怪物名字颜色区分，如精英变体怪会显示为「精英·原名」或「精英」。
- *  
+ *
  * @param showVariantNameBeforeBattle
  * @text 战斗前显示变体名称
  * @desc 是否在战斗开始提示（如“XX 出现了！”）中显示变体名称。关闭则战前显示原名，入战后显示变体名。
@@ -93,7 +100,7 @@
  *
  * @param variantList
  * @text 变体列表
- * @desc 每个条目对应一个敌人变体，按几率触发，可单独设置名称、颜色、第0回合技能与倍率。
+ * @desc 每个条目对应一个敌人变体，按几率触发，可单独设置名称、颜色、第0回合技能、攻击状态与倍率。
  * @type struct<Variant>[]
  * @default []
  */
@@ -141,6 +148,29 @@
  * @desc 入战后、第1回合前强制施放的技能ID（0 表示不强制）。
  * @type skill
  * @default 0
+ *
+ * @param attackStateId
+ * @text 攻击附加状态
+ * @desc 变体敌人每次攻击命中后尝试附加的状态ID（0 表示不附加）。
+ * @type state
+ * @default 0
+ *
+ * @param attackStateChance
+ * @text 附加状态几率(%)
+ * @desc 0~100，每次攻击触发附加状态的概率。
+ * @type number
+ * @min 0
+ * @max 100
+ * @decimals 0
+ * @default 0
+ *
+ * @param attackStateIgnoreResist
+ * @text 无视状态抗性
+ * @desc 开启后即使目标对该状态免疫/抗性为0也会尝试附加；关闭则尊重目标有效度。
+ * @type boolean
+ * @on 无视
+ * @off 尊重抗性
+ * @default false
  *
  * @param rateTags
  * @text 倍率标签
@@ -320,6 +350,9 @@
             const rawTagText = String(rateStr || '');
             const nameCfg = parseDisplayNameConfig(item.displayName, item.nameMode);
             const zeroTurnSkillId = Math.max(0, Number(item.zeroTurnSkillId) || 0);
+            const attackStateId = Math.max(0, Number(item.attackStateId) || 0);
+            const attackStateChance = Math.max(0, Math.min(100, Number(item.attackStateChance) || 0));
+            const attackStateIgnoreResist = String(item.attackStateIgnoreResist ?? 'false') === 'true';
 
             list.push({
                 enemyId,
@@ -328,6 +361,9 @@
                 displayName: nameCfg.displayName,
                 nameColor: String(item.nameColor ?? '').trim(),
                 zeroTurnSkillId,
+                attackStateId,
+                attackStateChance,
+                attackStateIgnoreResist,
                 rates: extractRatesFromText(rawTagText)
             });
         }
@@ -452,7 +488,7 @@
             const result = Math.round(originalBase * rate);
             return Number.isFinite(result) ? result : originalBase;
         } catch (e) {
-            console.error("EnemyParamRate 计算错误:", e);
+            console.error('EnemyParamRate 计算错误:', e);
             return originalBase;
         }
     };
@@ -703,6 +739,49 @@
             _BattleManager_displayStartMessages.call(this);
         } finally {
             _isPreBattlePhase = false;
+        }
+    };
+
+    // ============================================================
+    // 十、变体敌人攻击概率附加异常状态
+    // ============================================================
+    function tryApplyVariantAttackState(subject, target, action) {
+        if (!subject || !target || !action) return;
+        if (!subject.isEnemy || !subject.isEnemy()) return;
+        if (!target.isAlive || !target.isAlive()) return;
+        if (!action.isForOpponent || !action.isForOpponent()) return;
+        if (action.isRecover && action.isRecover()) return;
+
+        const variant = subject.variantData ? subject.variantData() : null;
+        if (!variant) return;
+
+        const stateId = variant.attackStateId || 0;
+        const chance = variant.attackStateChance || 0;
+        if (stateId <= 0 || chance <= 0 || !$dataStates[stateId]) return;
+
+        const result = target.result();
+        if (!result || !result.isHit()) return;
+
+        if (Math.random() * 100 >= chance) return;
+
+        if (!variant.attackStateIgnoreResist) {
+            const stateRate = typeof target.stateRate === 'function' ? target.stateRate(stateId) : 1;
+            if (stateRate <= 0) return;
+        }
+
+        if (!target.isStateAffected(stateId)) {
+            target.addState(stateId);
+            result.pushAddedState(stateId);
+        }
+    }
+
+    const _Game_Action_apply = Game_Action.prototype.apply;
+    Game_Action.prototype.apply = function(target) {
+        _Game_Action_apply.call(this, target);
+        try {
+            tryApplyVariantAttackState(this.subject(), target, this);
+        } catch (e) {
+            console.error('EnemyParamRate 附加状态失败:', e);
         }
     };
 })();
